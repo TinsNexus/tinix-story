@@ -688,6 +688,7 @@
         "export_failed": "Xuất thất bại: {error}",
         "missing_docx": "Lỗi: Thiếu thư viện python-docx, vui lòng chạy: pip install python-docx",
         "missing_markdown": "Lỗi: Thiếu thư viện markdown, vui lòng chạy: pip install markdown",
+        "missing_nh3": "Lỗi: Thiếu thư viện nh3 (cần để làm sạch HTML khi xuất), vui lòng chạy: pip install nh3",
         "generated_at": "Tạo lúc: {datetime}",
         "generated_date": "Ngày tạo: {date}",
         "first_chapter": "Chương một",

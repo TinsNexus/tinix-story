@@ -579,6 +579,7 @@
         "export_failed": "Export failed: {error}",
         "missing_docx": "Error: python-docx missing. Run: pip install python-docx",
         "missing_markdown": "Error: markdown missing. Run: pip install markdown",
+        "missing_nh3": "Error: nh3 missing (required to sanitize exported HTML). Run: pip install nh3",
         "generated_at": "Generated at: {datetime}",
         "generated_date": "Generated date: {date}",
         "first_chapter": "Chapter 1",

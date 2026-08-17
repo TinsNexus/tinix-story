@@ -9,6 +9,10 @@ fastapi>=0.100.0
 uvicorn[standard]>=0.20.0
 pydantic>=2.0.0
 
+# Làm sạch HTML khi xuất file (chống XSS trong bản export)
+nh3>=0.2.0
+markdown>=3.4.0
+
 # Dependencies tùy chọn (Sử dụng cho phân tích file)
 PyMuPDF>=1.23.0  # Hỗ trợ PDF
 ebooklib>=0.18  # Hỗ trợ EPUB

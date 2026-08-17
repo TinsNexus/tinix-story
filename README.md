@@ -119,6 +119,17 @@ to read it from a different path.
 When updating a backend, leave the key field untouched to keep the existing key — only a genuinely
 new value overwrites it.
 
+**Exported HTML is sanitized.** Novel text is model-generated or user-pasted, so it is treated as
+untrusted: `export_to_html` runs the converted markdown through [nh3](https://pypi.org/project/nh3/)
+and escapes the title. Scripts, event handlers, and `javascript:` URLs are stripped while ordinary
+formatting is kept. This requires `nh3`, which is installed by `requirements.txt`.
+
+**The desktop shell ships a Content-Security-Policy.** `tauri.conf.json` restricts the webview to
+local assets and limits `connect-src` to the local API, so injected content cannot load remote code
+or exfiltrate data. Note that Next.js static export emits inline hydration scripts, so
+`script-src` must include `'unsafe-inline'`; the CSP therefore hardens against remote loading and
+exfiltration rather than against inline execution itself.
+
 ---
 
 ## 🌐 i18n (Internationalization)
