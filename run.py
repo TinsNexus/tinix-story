@@ -25,11 +25,11 @@ def start_gradio():
 
 
 def start_fastapi():
-    """Khởi động FastAPI server trên port 8000"""
+    """Khởi động FastAPI server (mặc định 127.0.0.1:8000)"""
     try:
         import uvicorn
-        from main_api import app
-        uvicorn.run(app, host="0.0.0.0", port=8000, log_level="info")
+        from main_api import app, API_HOST, API_PORT
+        uvicorn.run(app, host=API_HOST, port=API_PORT, log_level="info")
     except Exception as e:
         logger.error(f"FastAPI startup failed: {e}")
         sys.exit(1)
@@ -48,6 +48,9 @@ def main():
         logger.info("Starting TiniX Story - All services")
         logger.info("  → FastAPI: http://localhost:8000")
         logger.info("  → Gradio UI: http://localhost:7860")
+
+        from core.api_auth import get_token_file
+        logger.info(f"  → API token: {get_token_file()}")
 
         # FastAPI in background thread
         api_thread = threading.Thread(target=start_fastapi, daemon=True)

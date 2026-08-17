@@ -89,6 +89,49 @@
 
 ---
 
+## 🔐 Security & Network Defaults
+
+**Both servers listen on loopback only.** The Gradio UI (`7860`) and the REST API (`8000`) bind to
+`127.0.0.1`, so nothing is reachable from your network by default. To expose them deliberately —
+for a server deployment behind a reverse proxy — set them explicitly:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `TINIX_API_HOST` | `127.0.0.1` | REST API bind address |
+| `TINIX_API_PORT` | `8000` | REST API port |
+| `NOVEL_TOOL_HOST` | `127.0.0.1` | Gradio UI bind address |
+| `TINIX_ALLOWED_ORIGINS` | Tauri + `localhost:3000` | Comma-separated CORS allowlist. Never set `*` — the API returns backend configuration and project content. |
+
+**The REST API requires a bearer token.** Every endpoint except `/health` needs an
+`Authorization: Bearer <token>` header. On first run a random token is generated and saved to
+`~/.tinix-story/api_token` (mode `0600`); the desktop app reads it automatically, so there is
+nothing to configure. The Gradio UI is unaffected — it calls the services in-process, not over HTTP.
+
+```bash
+curl -H "Authorization: Bearer $(cat ~/.tinix-story/api_token)" http://127.0.0.1:8000/projects
+```
+
+Set `TINIX_API_TOKEN` to supply your own token instead (required for Docker, where a
+generated token would be lost whenever the container is recreated), or `TINIX_API_TOKEN_FILE`
+to read it from a different path.
+
+**API keys are never returned by the API.** `GET /config/backends` shows them masked (`••••1234`).
+When updating a backend, leave the key field untouched to keep the existing key — only a genuinely
+new value overwrites it.
+
+**Exported HTML is sanitized.** Novel text is model-generated or user-pasted, so it is treated as
+untrusted: `export_to_html` runs the converted markdown through [nh3](https://pypi.org/project/nh3/)
+and escapes the title. Scripts, event handlers, and `javascript:` URLs are stripped while ordinary
+formatting is kept. This requires `nh3`, which is installed by `requirements.txt`.
+
+**The desktop shell ships a Content-Security-Policy.** `tauri.conf.json` restricts the webview to
+local assets and limits `connect-src` to the local API, so injected content cannot load remote code
+or exfiltrate data. Note that Next.js static export emits inline hydration scripts, so
+`script-src` must include `'unsafe-inline'`; the CSP therefore hardens against remote loading and
+exfiltration rather than against inline execution itself.
+
+---
+
 ## 🌐 i18n (Internationalization)
 
 The application supports multiple languages out of the box. Language files are stored in the `locales/` directory:

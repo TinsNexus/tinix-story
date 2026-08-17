@@ -5,6 +5,7 @@ Mô-đun Xuất - Hỗ trợ Word (DOCX), TXT, Markdown
 """
 import os
 import re
+import html
 import logging
 import tempfile
 from typing import Tuple, Optional
@@ -304,21 +305,34 @@ def export_to_html(novel_text: str, title: str) -> Tuple[Optional[str], str]:
         import markdown
     except ImportError:
         return None, t("exporter.missing_markdown")
-    
+
+    try:
+        import nh3
+    except ImportError:
+        return None, t("exporter.missing_nh3")
+
     try:
         if not novel_text.strip():
             return None, t("exporter.no_content")
-        
-        # Chuyển đổi Markdown sang HTML
-        html_content = markdown.markdown(novel_text)
-        
+
+        # Nội dung tiểu thuyết do AI sinh ra hoặc người dùng dán vào, phải coi
+        # là KHÔNG tin cậy. markdown.markdown() cho HTML thô đi qua nguyên vẹn
+        # (nên <script> sống sót), và ngay cả cú pháp markdown thuần cũng tạo
+        # được <a href="javascript:...">. nh3 loại bỏ thẻ script, thuộc tính
+        # sự kiện (onerror...) và các scheme URL nguy hiểm, nhưng vẫn giữ
+        # nguyên định dạng văn bản.
+        html_content = nh3.clean(markdown.markdown(novel_text))
+
+        # Tiêu đề được chèn thẳng vào HTML nên cũng phải escape.
+        escaped_title = html.escape(title)
+
         # Được gói gọn dưới dạng tài liệu HTML hoàn chỉnh
         full_html = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{title}</title>
+    <title>{escaped_title}</title>
     <style>
         body {{
             font-family: 'Arial', 'Times New Roman', serif;
@@ -355,7 +369,7 @@ def export_to_html(novel_text: str, title: str) -> Tuple[Optional[str], str]:
     </style>
 </head>
 <body>
-    <h1>{title}</h1>
+    <h1>{escaped_title}</h1>
     <p class="info">{t('exporter.generated_at', datetime=datetime.now().strftime('%Y-%m-%d %H:%M:%S'))}</p>
     <hr>
     {html_content}

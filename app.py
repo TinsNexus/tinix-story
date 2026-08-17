@@ -39,7 +39,9 @@ logger.info("TiniX Story 1.0 - Hệ thống log đã khởi tạo")
 logger.info("=" * 60)
 
 # Cấu hình biến môi trường
-WEB_HOST = os.getenv("NOVEL_TOOL_HOST", "0.0.0.0")
+# Mặc định loopback — giao diện Gradio không có xác thực, bind ra ngoài sẽ phơi
+# toàn bộ tab Cài đặt cho cả mạng LAN. Bản server phải bật 0.0.0.0 tường minh.
+WEB_HOST = os.getenv("NOVEL_TOOL_HOST", "127.0.0.1")
 WEB_PORT = int(os.getenv("NOVEL_TOOL_PORT", os.getenv("PORT", "7860")))
 WEB_SHARE = os.getenv("NOVEL_TOOL_SHARE", "false").lower() in ("1", "true", "yes")
 

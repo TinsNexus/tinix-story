@@ -108,7 +108,13 @@ def build_settings_tab():
 
                             with gr.Row():
                                 api_url_input = gr.Textbox(label=t("settings.base_url"), placeholder=t("settings.base_url_placeholder"))
-                                api_key_input = gr.Textbox(label=t("settings.api_key"), placeholder=t("settings.api_key_placeholder"), type="text")
+                                api_key_input = gr.Textbox(
+                                    label=t("settings.api_key"),
+                                    placeholder=t("settings.api_key_placeholder"),
+                                    type="password",
+                                    info="Key của backend đang chọn được hiển thị ở dạng đã che (••••abcd). "
+                                         "Để nguyên nếu không muốn đổi key."
+                                )
 
                             with gr.Row():
                                 api_model_input = gr.Textbox(label=t("settings.model_name"), placeholder=t("settings.model_name_placeholder"))
