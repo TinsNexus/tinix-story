@@ -14,18 +14,44 @@ from locales.i18n import t
 
 logger = get_logger("ConfigAPI")
 
+# Tiền tố đánh dấu api_key đã bị che. Giá trị bắt đầu bằng tiền tố này
+# không bao giờ là key thật, nên khi nhận lại từ client thì bỏ qua.
+API_KEY_MASK_PREFIX = "••••"
+
+
+def mask_api_key(api_key: str) -> str:
+    """
+    Che api_key trước khi trả ra ngoài (REST API / UI).
+    Giữ lại 4 ký tự cuối để người dùng nhận diện được key nào đang dùng.
+    """
+    if not api_key:
+        return ""
+    tail = api_key[-4:] if len(api_key) > 4 else ""
+    return f"{API_KEY_MASK_PREFIX}{tail}"
+
+
+def is_masked_api_key(value: str) -> bool:
+    """Kiểm tra một giá trị có phải là api_key đã bị che hay không."""
+    return bool(value) and value.startswith(API_KEY_MASK_PREFIX)
+
 
 class ConfigAPIManager:
     """API quản lý cấu hình"""
-    
+
     @staticmethod
     def list_backends() -> Dict[str, Any]:
-        """Nhận danh sách tất cả các phụ trợ"""
+        """
+        Nhận danh sách tất cả các phụ trợ.
+
+        api_key luôn được che trước khi trả về — endpoint đọc không bao giờ
+        được để lộ key thật ra ngoài.
+        """
         try:
             config = get_config()
             backends_data = []
             for backend in config.backends:
                 backend_dict = asdict(backend)
+                backend_dict["api_key"] = mask_api_key(backend_dict.get("api_key", ""))
                 backends_data.append(backend_dict)
             return {
                 "success": True,
@@ -47,7 +73,15 @@ class ConfigAPIManager:
         """Thêm cấu hình phụ trợ mới"""
         try:
             config = get_config()
-            
+
+            # Không cho phép tạo backend bằng key đã bị che (client gửi nhầm lại
+            # giá trị hiển thị) — sẽ tạo ra backend hỏng không gọi được API.
+            if is_masked_api_key(api_key):
+                return {
+                    "success": False,
+                    "message": "❌ Vui lòng nhập API key thật, không dùng giá trị đã che."
+                }
+
             # Kiểm tra xem tên có trùng lặp không
             for backend in config.backends:
                 if backend.name == name:
@@ -55,7 +89,7 @@ class ConfigAPIManager:
                         "success": False,
                         "message": t("config_api.name_exists", name=name)
                     }
-            
+
             # Tạo phụ trợ mới
             new_backend = Backend(
                 name=name,
@@ -82,10 +116,12 @@ class ConfigAPIManager:
             
             if success:
                 logger.info(f"Backend added: {name}")
+                backend_dict = asdict(new_backend)
+                backend_dict["api_key"] = mask_api_key(backend_dict.get("api_key", ""))
                 return {
                     "success": True,
                     "message": t("config_api.add_success", name=name),
-                    "backend": asdict(new_backend)
+                    "backend": backend_dict
                 }
             else:
                 return {
@@ -101,14 +137,28 @@ class ConfigAPIManager:
             }
     
     @staticmethod
-    def update_backend(name: str, **kwargs) -> Dict[str, Any]:
-        """Cập nhật cấu hình backend"""
+    def update_backend(current_name: str, **kwargs) -> Dict[str, Any]:
+        """
+        Cập nhật cấu hình backend.
+
+        `current_name` là tên hiện tại để tìm backend; `name` trong kwargs là
+        tên mới (nếu đổi tên).
+
+        api_key rỗng hoặc đã bị che nghĩa là "giữ nguyên key hiện tại" — vì
+        client chỉ đọc được bản đã che, không thể gửi lại key thật.
+        """
         try:
+            incoming_key = kwargs.get("api_key")
+            if incoming_key is not None and (
+                not str(incoming_key).strip() or is_masked_api_key(str(incoming_key))
+            ):
+                kwargs.pop("api_key")
+
             config = get_config()
-            success, msg = config.update_backend(name, **kwargs)
-            
+            success, msg = config.update_backend(current_name, **kwargs)
+
             if success:
-                logger.info(f"Backend updated: {name}")
+                logger.info(f"Backend updated: {current_name}")
                 return {
                     "success": True,
                     "message": msg

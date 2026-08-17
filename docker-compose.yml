@@ -33,8 +33,18 @@ services:
       - CACHE_TTL=3600
       
       # Cấu hình bảo mật
-      - ENABLE_CORS=true
-      - ALLOWED_ORIGINS=*
+      # Trong container bắt buộc bind 0.0.0.0 thì Docker mới publish được cổng.
+      # Đây là lựa chọn tường minh cho bản server — bản desktop vẫn mặc định 127.0.0.1.
+      - TINIX_API_HOST=0.0.0.0
+      - TINIX_API_PORT=8000
+      - NOVEL_TOOL_HOST=0.0.0.0
+      # Danh sách origin được phép đọc response, phân tách bằng dấu phẩy.
+      # KHÔNG đặt "*": API trả về cấu hình backend và nội dung dự án.
+      - TINIX_ALLOWED_ORIGINS=${TINIX_ALLOWED_ORIGINS:-http://localhost:3000}
+      # Token xác thực cho mọi endpoint trừ /health. Bắt buộc khai báo tường
+      # minh ở bản server: nếu để tự sinh, token nằm trong container và sẽ mất
+      # sau mỗi lần tạo lại container.
+      - TINIX_API_TOKEN=${TINIX_API_TOKEN:?Bắt buộc đặt TINIX_API_TOKEN trong .env}
       
       # Cấu hình API
       - OPENAI_API_KEY=${OPENAI_API_KEY}
@@ -80,15 +90,25 @@ services:
     image: redis:7-alpine
     container_name: ai-novel-redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    # KHÔNG publish 6379 ra host: chỉ novel-generator cần Redis và nó truy cập
+    # được qua mạng nội bộ của compose. Publish port sẽ vượt qua phần lớn rule
+    # firewall của host.
+    expose:
+      - "6379"
     volumes:
       - redis_data:/data
-    command: redis-server --appendonly yes
+    # Bắt buộc đặt mật khẩu. Biến REDIS_PASSWORD truyền qua environment KHÔNG
+    # có tác dụng với Redis — phải truyền vào bằng --requirepass.
+    # Cú pháp :? khiến compose báo lỗi ngay nếu biến chưa được đặt, thay vì
+    # âm thầm chạy Redis không mật khẩu.
+    command: >
+      redis-server --appendonly yes
+      --requirepass "${REDIS_PASSWORD:?Bắt buộc đặt REDIS_PASSWORD trong .env}"
     environment:
-      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?Bắt buộc đặt REDIS_PASSWORD trong .env}
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # redis-cli ping trần sẽ trả NOAUTH khi đã bật mật khẩu, nên phải xác thực.
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
       interval: 30s
       timeout: 10s
       retries: 3

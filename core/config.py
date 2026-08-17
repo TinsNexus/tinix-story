@@ -433,10 +433,16 @@ class ConfigManager:
         success, msg = self.save()
         return success, msg if not success else t("config.backend_add_success")
     
-    def update_backend(self, name: str, **kwargs) -> tuple[bool, str]:
-        """Cập nhật cấu hình phụ trợ"""
+    def update_backend(self, current_name: str, **kwargs) -> tuple[bool, str]:
+        """
+        Cập nhật cấu hình phụ trợ.
+
+        Tham số đầu là tên hiện tại dùng để tìm backend; `name` trong kwargs
+        (nếu có) là tên mới. Hai thứ này phải khác tên nhau, nếu không lệnh
+        đổi tên sẽ ném TypeError vì trùng tham số.
+        """
         for backend in self.backends:
-            if backend.name == name:
+            if backend.name == current_name:
                 for key, value in kwargs.items():
                     if hasattr(backend, key):
                         setattr(backend, key, value)
@@ -447,8 +453,8 @@ class ConfigManager:
                 
                 success, msg = self.save()
                 return success, msg if not success else t("config.backend_update_success")
-        
-        return False, t("config.backend_not_found", name=name)
+
+        return False, t("config.backend_not_found", name=current_name)
     
     def delete_backend(self, name: str) -> tuple[bool, str]:
         """Xóa backend"""

@@ -4,7 +4,7 @@ FastAPI wrapper cho toàn bộ service Python hiện có
 """
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
 import json
@@ -32,17 +32,81 @@ from locales.i18n import t
 from core.database import get_db
 from core.state import app_state
 from core.task_manager import task_manager, TaskStatus
+from core.api_auth import (
+    load_or_create_token, verify_bearer_token, is_public_path, get_token_file
+)
 
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="TiniX Story API", version="1.0.0")
 
+# ==================== Cấu hình mạng ====================
+#
+# Mặc định chỉ lắng nghe trên loopback: frontend (Tauri / Next.js dev) luôn gọi
+# tới 127.0.0.1, nên bind ra ngoài chỉ phơi API cho cả mạng LAN mà không đem
+# lại lợi ích gì. Bản chạy server (Docker) phải bật 0.0.0.0 một cách tường minh
+# qua TINIX_API_HOST.
+API_HOST = os.getenv("TINIX_API_HOST", "127.0.0.1")
+API_PORT = int(os.getenv("TINIX_API_PORT", "8000"))
+
+# Chỉ những origin này mới đọc được response. KHÔNG dùng "*": API trả về dữ liệu
+# nhạy cảm (cấu hình backend, nội dung dự án), nên "*" đồng nghĩa với việc mọi
+# trang web người dùng mở đều đọc được chúng qua fetch tới localhost.
+DEFAULT_ALLOWED_ORIGINS = [
+    "http://localhost:3000",       # Next.js dev server
+    "http://127.0.0.1:3000",
+    "tauri://localhost",           # Tauri bản build (macOS / Linux)
+    "http://tauri.localhost",      # Tauri bản build (Windows)
+    "https://tauri.localhost",
+]
+
+
+def _allowed_origins() -> List[str]:
+    """Danh sách origin được phép, ghi đè được qua TINIX_ALLOWED_ORIGINS."""
+    raw = os.getenv("TINIX_ALLOWED_ORIGINS", "").strip()
+    if not raw:
+        return DEFAULT_ALLOWED_ORIGINS
+
+    origins = [o.strip() for o in raw.split(",") if o.strip()]
+    if "*" in origins:
+        logger.warning(
+            "TINIX_ALLOWED_ORIGINS chứa '*': mọi website đều đọc được response "
+            "của API này, bao gồm cấu hình backend. Chỉ dùng khi debug."
+        )
+    return origins
+
+
+# ==================== Xác thực ====================
+#
+# Mọi endpoint trừ /health đều yêu cầu header `Authorization: Bearer <token>`.
+# CORS (#1) chỉ chặn được trình duyệt; token mới chặn được mọi client khác —
+# script trên máy, hoặc bất kỳ ai trong mạng LAN khi bản server bind 0.0.0.0.
+API_TOKEN = load_or_create_token()
+
+
+@app.middleware("http")
+async def require_api_token(request, call_next):
+    # Preflight không mang được header Authorization, và bản thân nó không
+    # truy cập dữ liệu — để CORSMiddleware xử lý.
+    if request.method == "OPTIONS" or is_public_path(request.url.path):
+        return await call_next(request)
+
+    if not verify_bearer_token(request, API_TOKEN):
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Thiếu hoặc sai API token. Cần header 'Authorization: Bearer <token>'."},
+        )
+    return await call_next(request)
+
+
+# CORS phải được thêm SAU cùng để nằm ngoài cùng chuỗi middleware: như vậy nó
+# vẫn trả lời được preflight và vẫn gắn header CORS lên cả response 401.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_allowed_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 # ==================== Request/Response Models ====================
@@ -698,4 +762,4 @@ async def cancel_task(task_id: str):
 # ==================== Entry ====================
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000, log_level="info")
+    uvicorn.run(app, host=API_HOST, port=API_PORT, log_level="info")
